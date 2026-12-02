@@ -1,8 +1,12 @@
 const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const WebSocket = require('ws');
+const _fetch = fetch; // ogni richiesta esterna ha un limite di 15 secondi
+global.fetch = (u, o = {}) => _fetch(u, o.signal ? o : Object.assign({ signal: AbortSignal.timeout(15000) }, o));
+process.on('unhandledRejection', e => console.error('rifiuto non gestito:', e));
+process.on('uncaughtException', e => console.error('errore non gestito:', e));
 const BASE = 'livetiming.formula1.com/signalr';
 const HUB = encodeURIComponent('[{"name":"Streaming"}]');
-let circuitVer = 0, liveRain = null, prog = 0, carData = {}, geo = null, geoKey = '', circuit = null, circuitKey = '', state = {}, standings = {}, connected = false, cars = {}, track = [], seen = new Set();
+let liveCk, lastMsg = Date.now(), circuitVer = 0, liveRain = null, prog = 0, carData = {}, geo = null, geoKey = '', circuit = null, circuitKey = '', state = {}, standings = {}, connected = false, cars = {}, track = [], seen = new Set();
 
 function merge(t, s) {
   for (const k in s) {
@@ -34,8 +38,13 @@ function ingest(topic, v) {
     }
     return;
   }
+  if (topic === 'SessionInfo' && R.on) return; // un replay è aperto: ignora la sessione live
   merge(state[topic] = state[topic] || {}, v);
-  if (topic === 'SessionInfo') { loadCircuit(); loadGeo(); }
+  if (topic === 'SessionInfo') {
+    const ck = (((state.SessionInfo || {}).Meeting || {}).Circuit || {}).Key;
+    if (ck !== liveCk) { liveCk = ck; track = []; seen = new Set(); cars = {}; circuit = null; circuitKey = ''; circuitVer++; }
+    loadCircuit(); loadGeo();
+  }
 }
 async function loadRainNow() {
   if (!geo) return;
@@ -65,6 +74,8 @@ async function loadCircuit() {
   } catch (e) { circuitKey = ''; }
 }
 
+let wsNow = null;
+setInterval(() => { if (connected && wsNow && Date.now() - lastMsg > 120000) { try { wsNow.terminate(); } catch (e) {} } }, 30000);
 async function connect() {
   try {
     const r = await fetch(`https://${BASE}/negotiate?connectionData=${HUB}&clientProtocol=1.5`);
@@ -74,11 +85,12 @@ async function connect() {
       `wss://${BASE}/connect?clientProtocol=1.5&transport=webSockets&connectionToken=${encodeURIComponent(j.ConnectionToken)}&connectionData=${HUB}`,
       { headers: { 'User-Agent': 'BestHTTP', 'Accept-Encoding': 'gzip,identity', Cookie: cookie } });
     ws.on('open', () => {
-      connected = true; state = {}; cars = {}; carData = {};
+      connected = true; lastMsg = Date.now(); state = {}; cars = {}; carData = {}; liveCk = undefined; wsNow = ws;
       ws.send(JSON.stringify({ H: 'Streaming', M: 'Subscribe', I: 1,
         A: [['Heartbeat', 'SessionInfo', 'TrackStatus', 'DriverList', 'TimingData', 'TimingAppData', 'LapCount', 'SessionStatus', 'WeatherData', 'ExtrapolatedClock', 'CarData.z', 'Position.z']] }));
     });
     ws.on('message', m => {
+      lastMsg = Date.now();
       let d; try { d = JSON.parse(m); } catch { return; }
       if (d.R) for (const k in d.R) ingest(k, d.R[k]);
       (d.M || []).forEach(x => { if (x.M === 'feed') ingest(x.A[0], x.A[1]); });
@@ -114,13 +126,14 @@ function snapshot() {
   return { connected, hasData: rows.length > 0, session: s.Name || '', meeting: (s.Meeting || {}).Name || '',
     track: (state.TrackStatus || {}).Message || '', rows, cars: cl, standings,
     part: (state.TimingData || {}).SessionPart || 0, lap: (state.LapCount || {}).CurrentLap || 0,
-    total: (state.LapCount || {}).TotalLaps || 0, wx: state.WeatherData || {}, clock: state.ExtrapolatedClock || {}, gmt: s.GmtOffset || '', geo, trk: circuitVer, flag: liveFlag(), rain: liveRain, status: (state.SessionStatus || {}).Status || '' };
+    total: (state.LapCount || {}).TotalLaps || 0, wx: state.WeatherData || {}, clock: { rem: (state.ExtrapolatedClock || {}).Remaining, ext: (state.ExtrapolatedClock || {}).Extrapolating, utc: (state.ExtrapolatedClock || {}).Utc }, gmt: s.GmtOffset || '', geo, trk: circuitVer, flag: liveFlag(), rain: liveRain,
+    drivers: Object.values(dl).filter(d => d && d.Tla).map(d => ({ tla: d.Tla, name: d.LastName || d.FullName, team: d.TeamName, color: '#' + (d.TeamColour || '888888') })), status: (state.SessionStatus || {}).Status || '' };
 }
 
 // ---------- REPLAY (OpenF1, sessioni passate) ----------
 const OF = 'https://api.openf1.org/v1';
 const iso = ms => new Date(ms).toISOString();
-let rq = Promise.resolve(), stamps = [], lastReq = 0, sessList = null;
+let lastGood = null, rq = Promise.resolve(), stamps = [], lastReq = 0, sessList = null;
 let R = { on: false, loading: false, err: '', playing: false, speed: 1 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ts = x => Date.parse(x);
@@ -136,7 +149,7 @@ function of1(p, qs) {
       const w = Math.max(stamps.length >= 27 ? stamps[0] + 60000 - n : 0, lastReq + 450 - n);
       if (w > 0) await sleep(w);
       stamps.push(Date.now()); lastReq = Date.now();
-      const r = await fetch(`${OF}/${p}?${qs}`);
+      const r = await fetch(`${OF}/${p}?${qs}`, { signal: AbortSignal.timeout(15000) });
       if (r.status === 429) { await sleep(3000); continue; }
       if (r.status === 404) return [];
       if (!r.ok) throw new Error(p + ' ' + r.status);
@@ -147,13 +160,14 @@ function of1(p, qs) {
   const pr = rq.then(run); rq = pr.catch(() => {}); return pr;
 }
 
-async function listSessions() {
-  if (sessList && Date.now() - sessList.t < 600000) return sessList.v;
-  let a = await of1('sessions', 'year=' + new Date().getFullYear());
-  if (!a.length) a = await of1('sessions', 'year=' + (new Date().getFullYear() - 1));
+const sessCache = {};
+async function listSessions(year) {
+  year = +year || new Date().getFullYear();
+  const c = sessCache[year]; if (c && Date.now() - c.t < 600000) return c.v;
+  const a = await of1('sessions', 'year=' + year);
   const v = a.filter(x => Date.parse(x.date_end) < Date.now()).sort((x, y) => Date.parse(y.date_start) - Date.parse(x.date_start))
     .map(x => ({ key: x.session_key, mk: x.meeting_key, country: x.country_name, loc: x.location, name: x.session_name, date: x.date_start.slice(0, 10), ts: Date.parse(x.date_start), label: `${x.country_name} · ${x.session_name} · ${x.date_start.slice(0, 10)}` }));
-  sessList = { t: Date.now(), v }; return v;
+  sessCache[year] = { t: Date.now(), v }; return v;
 }
 
 async function loadReplay(key) {
@@ -189,31 +203,43 @@ async function loadReplay(key) {
     const parts = starts.length ? [starts[0]] : [];
     for (let i = 1; i < starts.length; i++) if (starts[i] - starts[i - 1] > 240000) parts.push(starts[i]);
     const RC = rc.map(x => ({ t: ts(x.date), cat: x.category, msg: String(x.message || '').toUpperCase(), flag: x.flag, scope: x.scope, sector: x.sector })).sort((a, b) => a.t - b.t);
+    const gaps = []; if (/^(Race|Sprint)$/.test(s.session_name)) for (let i = 1; i < starts.length; i++) if (starts[i] - starts[i - 1] > 420000) gaps.push([starts[i - 1] + 100000, starts[i]]);
     const W = wx.map(x => Object.assign({ t: ts(x.date) }, x)).sort((a, b) => a.t - b.t);
-    R = { on: true, loading: false, err: '', playing: false, speed: 1, key, s, D, P, I, PT, S, L, W, RC, parts, maxLap,
+    R = { on: true, loading: false, err: '', playing: false, speed: 1, key, s, D, P, I, PT, S, L, W, RC, parts, maxLap, gaps, drivers: drv.map(d => ({ tla: d.name_acronym, name: d.last_name || d.full_name, team: d.team_name, color: '#' + (d.team_colour || '888888') })),
       race: /^(Race|Sprint)$/.test(s.session_name), t0: ts(s.date_start), t1: ts(s.date_end), t: ts(s.date_start), last: Date.now(),
       buf: { a: 0, b: 0, loc: {}, car: {}, busy: false } };
     circuit = null; circuitKey = ''; geo = null; geoKey = ''; circuitVer++;
     state.SessionInfo = { Name: s.session_name, StartDate: s.date_start, GmtOffset: s.gmt_offset,
       Meeting: { Location: s.location, Country: { Name: s.country_name }, Circuit: { Key: s.circuit_key } } };
-    loadCircuit(); loadGeo();
+    const RR = R; loadBase(s, RR); loadCircuit(); loadGeo();
   } catch (e) { R = { on: false, loading: false, err: String(e.message || e), playing: false, speed: 1 }; }
 }
 
 // scarica 12 secondi di posizioni e telemetria di tutte le auto in 2 richieste
 async function pull(T) {
   const b = R.buf; if (b.busy) return; b.busy = true;
-  const a = (T >= b.a && T < b.b) ? b.b : T, e = a + 12000, f = d => new Date(d).toISOString();
+  const contig = T >= b.a && T < b.b, a = contig ? b.b : T, e = a + 20000, f = d => new Date(d).toISOString();
   const win = `session_key=${R.key}&date>=${f(a)}&date<${f(e)}`;
   try {
     const lo = await of1('location', win), ca = await of1('car_data', win);
     const grp = (arr, fn) => { const o = {}; arr.forEach(x => (o[x.driver_number] = o[x.driver_number] || []).push(Object.assign({ t: ts(x.date) }, fn(x)))); for (const k in o) o[k].sort((p, q) => p.t - q.t); return o; };
-    b.loc = grp(lo, x => ({ x: x.x, y: x.y })); b.car = grp(ca, x => ({ s: x.speed, g: x.n_gear, d: x.drs }));
-    b.a = a; b.b = e;
+    const keep = (old, nw) => { const o = {}; if (contig) for (const k in old) { const f = old[k].filter(x => x.t >= T - 6000); if (f.length) o[k] = f; } for (const k in nw) o[k] = (o[k] || []).concat(nw[k]); return o; };
+    b.loc = keep(b.loc, grp(lo, x => ({ x: x.x, y: x.y }))); b.car = keep(b.car, grp(ca, x => ({ s: x.speed, g: x.n_gear, d: x.drs })));
+    b.a = contig ? Math.max(b.a, T - 6000) : a; b.b = e;
   } catch (e2) {}
   b.busy = false;
 }
 
+async function loadBase(s, RR) {
+  try {
+    const f = u => fetch(u, { signal: AbortSignal.timeout(15000) }).then(r => r.json());
+    const rs = (await f(`https://api.jolpi.ca/ergast/f1/${s.year}.json`)).MRData.RaceTable.Races, d0 = Date.parse(s.date_start);
+    const r = rs.find(x => Math.abs(Date.parse(x.date) - d0) < 3 * 86400000); if (!r) return;
+    if (+r.round < 2) { RR.base = {}; return; }
+    const o = {}; (await f(`https://api.jolpi.ca/ergast/f1/${s.year}/${+r.round - 1}/driverStandings.json`)).MRData.StandingsTable.StandingsLists[0].DriverStandings.forEach(x => o[x.Driver.code] = +x.points);
+    RR.base = o;
+  } catch (e) {}
+}
 async function loadRainReplay() {
   if (!R.on || !geo) return;
   const d = new Date(R.t0).toISOString().slice(0, 10);
@@ -233,12 +259,14 @@ function flagAt(T) {
       else if (e.msg.includes('SAFETY CAR DEPLOYED')) sc = 'SC'; else if (e.msg.includes('IN THIS LAP')) sc = 'SCE';
     } else if (e.cat === 'Flag') {
       if (e.flag === 'RED') red = true; else if (e.flag === 'CHEQUERED') cheq = true;
-      else if ((e.flag === 'GREEN' || e.flag === 'CLEAR') && e.scope === 'Track') { red = false; sc = ''; y.clear(); }
+      else if ((e.flag === 'GREEN' || e.flag === 'CLEAR') && e.scope === 'Track') { if (!/PIT EXIT/.test(e.msg)) { red = false; sc = ''; y.clear(); } }
       else if (/YELLOW/.test(e.flag || '') && e.scope === 'Sector') y.add(e.sector);
       else if (e.flag === 'CLEAR' && e.scope === 'Sector') y.delete(e.sector);
     }
   }
+  if (/RESUMED|RESTARTED/.test((R.RC.filter(e => e.t <= T).pop() || { msg: '' }).msg)) red = false;
   const code = cheq ? 'CHEQ' : red ? 'RED' : sc || (y.size ? 'Y' : '');
+  if (!code && R.race && !R.RC.some(e => e.flag === 'RED') && R.gaps.some(g => T >= g[0] && T < g[1])) return { code: 'RED', txt: 'dedotta dai giri' };
   return { code, txt: code === 'Y' ? [...y].map(x => 'S' + x).join(', ') : '' };
 }
 function advance() {
@@ -250,7 +278,7 @@ function advance() {
 function replaySnap() {
   advance();
   const T = R.t, b = R.buf;
-  if (T < b.a || T > b.b - 5000) pull(T);
+  if (T < b.a || T > b.b - 10000) pull(T);
   const rows = [], cars = []; let maxLap = 0;
   const fm = v => v == null ? '' : typeof v === 'number' ? '+' + v.toFixed(3) : String(v);
   for (const n in R.D) {
@@ -287,12 +315,12 @@ function replaySnap() {
     rem = hms((/Sprint/.test(sn) ? [12, 10, 8] : [18, 15, 12])[part - 1] * 60000 - (T - R.parts[part - 1]));
   } else if (!R.race) rem = hms(R.t1 - T);
   const w = R.W[at(R.W, T)] || {};
-  return { connected: true, hasData: rows.length > 0, session: sn, meeting: R.s.location + ' (replay)', track: '', rows, cars, standings,
+  return { connected: true, hasData: rows.length > 0, session: sn, meeting: R.s.location + ' (replay)', track: '', rows, cars, standings: R.base || {}, drivers: R.drivers,
     part, lap: R.race ? Math.max(1, Math.min(maxLap, R.maxLap)) : 0, total: R.race ? R.maxLap : 0, status: '',
     wx: w.air_temperature == null ? {} : { AirTemp: String(w.air_temperature), TrackTemp: String(w.track_temperature), Humidity: String(w.humidity),
       WindSpeed: String(w.wind_speed), WindDirection: String(w.wind_direction), Rainfall: String(+w.rainfall ? 1 : 0) },
     clock: { rem }, gmt: R.s.gmt_offset || '', geo, now: T, trk: circuitVer, flag: flagAt(T),
-    rain: R.rain ? { mm: R.rain[new Date(T).getUTCHours()] } : null };
+    rain: R.rain && R.rain[new Date(T).getUTCHours()] != null ? { mm: R.rain[new Date(T).getUTCHours()] } : null };
 }
 const replayMeta = () => ({ on: R.on, loading: R.loading, err: R.err, playing: !!R.playing, speed: R.speed || 1, prog, progTotal: 9, frac: R.on ? (R.t - R.t0) / (R.t1 - R.t0) : 0 });
 function replayCtl(p) {
@@ -308,17 +336,20 @@ function replayCtl(p) {
     let tt = Date.UTC(loc.getUTCFullYear(), loc.getUTCMonth(), loc.getUTCDate(), h, mi) - off; if (tt < R.t0 - 3600000) tt += 86400000;
     R.t = Math.min(R.t1, Math.max(R.t0, tt));
   }
-  if (p.has('off')) R.on = false;
+  if (p.has('off')) { R.on = false; circuit = null; circuitKey = ''; geo = null; geoKey = ''; circuitVer++; }
 }
 // ---------- fine REPLAY ----------
 
 http.createServer((req, res) => {
-  const json = o => { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(o)); };
+  const json = o => { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
   const u = new URL(req.url, 'http://x');
-  if (u.pathname === '/replay/sessions') return listSessions().then(json).catch(() => { res.writeHead(500); res.end('[]'); });
-  if (u.pathname === '/replay/load') { loadReplay(u.searchParams.get('key')); return json({ ok: true }); }
+  if (u.pathname === '/replay/sessions') return listSessions(u.searchParams.get('year')).then(json).catch(() => { res.writeHead(500); res.end('[]'); });
+  if (u.pathname === '/replay/load') { if (!R.loading) loadReplay(u.searchParams.get('key')); return json({ ok: true }); }
   if (u.pathname === '/replay/ctl') { replayCtl(u.searchParams); return json({ ok: true }); }
-  if (u.pathname === '/state') { const sn = R.on ? replaySnap() : snapshot(); sn.replay = replayMeta(); return json(sn); }
+  if (u.pathname === '/state') {
+    let sn; try { sn = R.on ? replaySnap() : snapshot(); lastGood = sn; } catch (e) { console.error(e); sn = Object.assign({}, lastGood || { hasData: false, rows: [] }); }
+    sn.replay = replayMeta(); return json(sn);
+  }
   if (req.url.startsWith('/track')) return json(circuit ? { line: true, pts: circuit } : { line: false, pts: track });
   fs.readFile(path.join(__dirname, 'index.html'), (e, b) => {
     res.writeHead(e ? 500 : 200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(b || 'errore');
@@ -327,4 +358,4 @@ http.createServer((req, res) => {
 
 connect(); loadStandings(); setInterval(loadStandings, 10 * 60 * 1000);
 
-if (process.env.F1_TEST) module.exports = { loadReplay, replaySnap, replayCtl, get R() { return R; } };
+if (process.env.F1_TEST) module.exports = { loadReplay, replaySnap, replayCtl, ingest, snapshot, get R() { return R; } };

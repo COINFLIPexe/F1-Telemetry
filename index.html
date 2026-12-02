@@ -61,7 +61,7 @@ iframe{width:100%;height:210px;border:0;border-radius:8px;display:block}
 <header><div>🏁 F1 Live<small id="info"></small></div><div><span class="ph" id="ph"></span><span class="live off" id="st">DEMO</span></div></header>
 <div class="pg" id="pg"><span id="lap"></span><div class="pgb"><i id="pgi"></i></div></div>
 <div class="rp" id="rp" style="display:none">
- <div class="gps" id="gps"></div><div class="ses" id="ses"></div>
+ <div class="ses" id="yrs"></div><div class="gps" id="gps"></div><div class="ses" id="ses"></div>
  <div class="rc"><button id="rl">Carica replay</button><button id="rpp">▶</button><button id="rsp">1x</button><input type="range" id="rr" min="0" max="1000" value="0"><button id="rx">Live</button></div>
  <div class="rc"><input id="rg" type="number" min="1" placeholder="Giro"><button id="rgo">Vai al giro</button><input id="rt" type="time"><button id="rto">Vai all'ora</button><span id="rmsg"></span></div>
 </div>
@@ -78,10 +78,10 @@ iframe{width:100%;height:210px;border:0;border-radius:8px;display:block}
 </div>
 <div class="note" id="msg"></div>
 <script>
-const T={RBR:["Red Bull","#3671C6"],FER:["Ferrari","#E8002D"],MER:["Mercedes","#27F4D2"],MCL:["McLaren","#FF8000"],WIL:["Williams","#64C4FF"],RB:["Racing Bulls","#6692FF"],AST:["Aston Martin","#229971"],HAA:["Haas","#B6BABD"],AUD:["Audi","#F50537"],ALP:["Alpine","#FF87BC"],CAD:["Cadillac","#9aa0a6"]};
-const D=[["VER","Verstappen","RBR"],["HAD","Hadjar","RBR"],["LEC","Leclerc","FER"],["HAM","Hamilton","FER"],["RUS","Russell","MER"],["ANT","Antonelli","MER"],["NOR","Norris","MCL"],["PIA","Piastri","MCL"],["ALB","Albon","WIL"],["SAI","Sainz","WIL"],["LAW","Lawson","RB"],["LIN","Lindblad","RB"],["ALO","Alonso","AST"],["STR","Stroll","AST"],["OCO","Ocon","HAA"],["BEA","Bearman","HAA"],["HUL","Hülkenberg","AUD"],["BOR","Bortoleto","AUD"],["GAS","Gasly","ALP"],["COL","Colapinto","ALP"],["PER","Pérez","CAD"],["BOT","Bottas","CAD"]];
+let T={RBR:["Red Bull","#3671C6"],FER:["Ferrari","#E8002D"],MER:["Mercedes","#27F4D2"],MCL:["McLaren","#FF8000"],WIL:["Williams","#64C4FF"],RB:["Racing Bulls","#6692FF"],AST:["Aston Martin","#229971"],HAA:["Haas","#B6BABD"],AUD:["Audi","#F50537"],ALP:["Alpine","#FF87BC"],CAD:["Cadillac","#9aa0a6"]};
+let D=[["VER","Verstappen","RBR"],["HAD","Hadjar","RBR"],["LEC","Leclerc","FER"],["HAM","Hamilton","FER"],["RUS","Russell","MER"],["ANT","Antonelli","MER"],["NOR","Norris","MCL"],["PIA","Piastri","MCL"],["ALB","Albon","WIL"],["SAI","Sainz","WIL"],["LAW","Lawson","RB"],["LIN","Lindblad","RB"],["ALO","Alonso","AST"],["STR","Stroll","AST"],["OCO","Ocon","HAA"],["BEA","Bearman","HAA"],["HUL","Hülkenberg","AUD"],["BOR","Bortoleto","AUD"],["GAS","Gasly","ALP"],["COL","Colapinto","ALP"],["PER","Pérez","CAD"],["BOT","Bottas","CAD"]];
 const PTS={Race:[25,18,15,12,10,8,6,4,2,1],Sprint:[8,7,6,5,4,3,2,1]};
-const info=Object.fromEntries(D.map(d=>[d[0],d]));
+let info=Object.fromEntries(D.map(d=>[d[0],d]));
 const $=id=>document.getElementById(id);
 const SC={2051:"vp",2049:"vg",2048:"vy",2064:"vb"};
 let LINE=false,TR=[],demo=false,order=D.map(d=>d[0]);
@@ -104,10 +104,11 @@ function phase(j){const n=j.session||"",p=j.part||"";
  const m=n.match(/Practice (\d)/);return m?"FP"+m[1]:n}
 const HELD={},HG={};let sig="";
 function segs(r){return [0,1,2].map(k=>{const a=(r.segs&&r.segs[k])||[],key=r.tla+k,on=a.some(v=>v);if(on)HELD[key]=a;const h=on?a:(HELD[key]||a);return `<span class="sgm${on||!HELD[key]?"":" old"}">${h.map(v=>`<i class="${SC[v]||""}"></i>`).join("")}</span>`}).join("")}
-function gearHtml(r){const h=HG[r.tla]=Object.assign(HG[r.tla]||{},r.gear!=null?{g:r.gear}:{},r.spd?{s:r.spd}:{});if(h.g==null)return"<em>–</em>";
- return `<span class="g1"><b>${h.g===0?"N":h.g}</b><span class="gr">${Array.from({length:8},(_,i)=>`<i class="${i<h.g?"on":""}" style="height:${5+i*1.2}px"></i>`).join("")}</span></span><em>${h.s||""}</em>`}
+function gearHtml(r){const h=HG[r.tla]=Object.assign(HG[r.tla]||{},r.gear!=null?{g:r.gear}:{},r.spd!=null?{s:r.spd}:{});if(h.g==null)return"<em>–</em>";
+ return `<span class="g1"><b>${h.g===0?"N":h.g}</b><span class="gr">${Array.from({length:8},(_,i)=>`<i class="${i<h.g?"on":""}" style="height:${5+i*1.2}px"></i>`).join("")}</span></span><em>${h.s!=null?h.s:""}</em>`}
 function bar(code,color,p,right,sub,ar){return `<div class="row"><span class="p">${p}</span><span class="ar ${ar>0?"up":ar<0?"dn":""}">${ar>0?"▲":ar<0?"▼":""}</span><span class="bar" style="background:${color}"></span><span class="n">${code}<small>${sub||""}</small></span>${right}</div>`}
 function render(j){
+ if(j.drivers&&j.drivers.length){D=j.drivers.map(d=>[d.tla,d.name,d.team]);T={};j.drivers.forEach(d=>T[d.team]=[d.team,d.color]);info=Object.fromEntries(D.map(d=>[d[0],d]))}
  const sess=j.session,pts=PTS[sess]||[],B=j.standings||{};
  const q=/Qualifying|Shootout/.test(j.session),pt=j.part||0;const cls=(r,i)=>r.ret?"ret":q&&pt>0?((pt===1&&i>=16)||(pt===2&&i>=10&&i<16)?"out":(pt===2&&i>=16)||(pt===3&&i>=10)?"ret":""):"";
  $("tower").innerHTML=j.rows.map((r,i)=>`<div class="tr ${cls(r,i)}"><span class="pos" style="background:${r.color}">${i+1}</span><span class="tla">${r.tla}</span><span class="tyc"><span class="ty ${r.tyre}">${r.tyre}</span><small>${r.tl||""}</small></span><span class="car">${gearHtml(r)}</span><span class="pit ${r.pit?"on":r.ovt?"ov":""}">${r.pit?"PIT":r.ovt?"OVT":""}</span><span class="gp"><b>${i?r.int:"Leader"}</b><em>${i?r.gap:""}</em></span><span class="gp"><b>${r.last}</b><em>${r.best}</em></span><span class="sg2">${segs(r)}</span></div>`).join("");
@@ -140,7 +141,7 @@ function rainTxt(j,w){const mm=j.rain&&j.rain.mm!=null?+j.rain.mm:null,wet=w.Rai
  if(mm==null)return wet?"In corso":"Asciutto";
  const l=mm<0.1?(wet?"Leggera":"Asciutto"):mm<2.5?"Leggera":mm<7.6?"Moderata":"Forte";return mm.toFixed(1)+" mm/h · "+l}
 const FT={Y:"BANDIERA GIALLA",SC:"SAFETY CAR",SCE:"SAFETY CAR IN RIENTRO",VSC:"VIRTUAL SAFETY CAR",VSCE:"VSC IN CHIUSURA",RED:"BANDIERA ROSSA · SESSIONE SOSPESA",CHEQ:"BANDIERA A SCACCHI"};
-function fl(j){const f=j.flag||{},c=f.code||"",e=$("flag");e.className="flag"+(c?" on f"+(c==="SCE"?"SC":c==="VSCE"?"VSC":c):"");e.textContent=c?FT[c]+(f.txt?" · "+f.txt:""):""}
+function fl(j){const f=j.flag||{},c=f.code||"",e=$("flag");e.className="flag"+(c?" on f"+(c==="SCE"?"SC":c==="VSCE"?"VSC":c):"");e.textContent=c?(FT[c]||c)+(f.txt?" · "+f.txt:""):""}
 function strip(j){if(!j||!j.hasData){$("strip").innerHTML="";return}
  const w=j.wx||{},c=j.clock||{},q=!["Race","Sprint"].includes(j.session),ch=[];
  const m=/^(-?)(\d+):(\d+)/.exec(j.gmt||"");if(m)ch.push(["Track time",new Date((j.now||Date.now())+(m[1]?-1:1)*(m[2]*60+ +m[3])*60000).toISOString().slice(11,19)]);
@@ -148,12 +149,15 @@ function strip(j){if(!j||!j.hasData){$("strip").innerHTML="";return}
  if(w.AirTemp!=null)ch.push(["Aria",w.AirTemp+"°C"],["Pista",w.TrackTemp+"°C"],["Umidità",w.Humidity+"%"],["Vento",`<span class="wd" style="transform:rotate(${(+w.WindDirection||0)+180}deg)">↑</span> ${w.WindSpeed} m/s`],["Pioggia",rainTxt(j,w)]);
  $("strip").innerHTML=ch.map(x=>`<span class="chip"><em>${x[0]}</em><b>${x[1]}</b></span>`).join("");
  if(j.geo){const k=j.geo.lat+","+j.geo.lon;if(k!==radKey){radKey=k;$("rad").src=`https://embed.windy.com/embed.html?type=map&location=coordinates&zoom=8&overlay=radar&product=radar&level=surface&lat=${j.geo.lat}&lon=${j.geo.lon}&detailLat=${j.geo.lat}&detailLon=${j.geo.lon}&marker=true&metricTemp=%C2%B0C&metricWind=m%2Fs`}}}
+function clearUI(){["tower","drv","con","spd","s0","s1","s2"].forEach(i=>$(i).innerHTML="");drawMap([])}
 let tk=0,trkV;
-async function poll(){
+let pb=false,everLive=false;
+async function poll(){if(pb)return;pb=true;try{await poll0()}finally{pb=false}}
+async function poll0(){
  let j;
- try{const r=await fetch("/state");j=await r.json();demo=false;
-  if(j.trk!==trkV||tk++%10===0||!TR.length){const ch=j.trk!==trkV;trkV=j.trk;const t=await (await fetch("/track")).json();if(ch||(t.pts&&t.pts.length)){TR=t.pts||[];LINE=!!t.line}}}
- catch(e){demo=true;j=demoState();}
+ try{const r=await fetch("/state",{signal:AbortSignal.timeout(8000)});j=await r.json();demo=false;everLive=true;
+  if(j.trk!==trkV||tk++%10===0||!TR.length){const ch=j.trk!==trkV;trkV=j.trk;try{const t=await (await fetch("/track",{signal:AbortSignal.timeout(8000)})).json();if(ch||(t.pts&&t.pts.length)){TR=t.pts||[];LINE=!!t.line}}catch(e3){}}}
+ catch(e){if(everLive){$("msg").textContent="Connessione persa, riprovo…";return}demo=true;j=demoState();}
  $("st").textContent=demo?"DEMO":(j.hasData?"LIVE":"OFF");$("st").className="live"+(demo||!j.hasData?" off":"");
  const race=["Race","Sprint"].includes(j.session);
  $("ph").textContent=j.hasData?phase(j):"";
@@ -163,11 +167,13 @@ async function poll(){
  $("info").textContent=j.hasData?(j.meeting+" · "+j.session+(j.track?" · "+j.track:"")+stt):"";
  $("msg").textContent=demo?"Modalità demo con dati simulati: collegando il server vedrai i dati reali.":(j.hasData?(["Race","Sprint"].includes(j.session)?"":"I punti si proiettano solo in Gara e Sprint."):"In attesa di una sessione F1 live (il feed è attivo solo durante le sessioni).");
  if(j.meeting+j.session!==sig){sig=j.meeting+j.session;for(const k in HELD)delete HELD[k];for(const k in HG)delete HG[k]}
- if(j.hasData)render(j);LAST=j;strip(j);fl(j);rp(j);
+ if(j.hasData)render(j);else clearUI();LAST=j;strip(j);fl(j);rp(j);
 }
+let selY=new Date().getFullYear();
+const drawYrs=()=>{let h="";for(let y=new Date().getFullYear();y>=2023;y--)h+=`<button class="${y===selY?"sel":""}" data-y="${y}">${y}</button>`;$("yrs").innerHTML=h};
 let drag=false,SL=[],selM=null,selK=null;
 const SN={"Practice 1":"FP1","Practice 2":"FP2","Practice 3":"FP3","Sprint Qualifying":"SQ","Sprint Shootout":"SQ","Sprint":"Sprint","Qualifying":"Quali","Race":"Gara"};
-const ctl=q=>fetch("/replay/ctl?"+q).catch(()=>{});
+const ctl=q=>fetch("/replay/ctl?"+q,{signal:AbortSignal.timeout(8000)}).catch(()=>{});
 const act=(b,fn)=>{b.classList.add("pr");setTimeout(()=>b.classList.remove("pr"),350);fn();setTimeout(poll,200)};
 function drawSel(){const seen={},gp=[];SL.forEach(x=>{if(!seen[x.mk]){seen[x.mk]=1;gp.push(x)}});
  $("gps").innerHTML=gp.map(x=>`<div class="gp2${x.mk===selM?" sel":""}" data-m="${x.mk}"><b>${x.country}</b><small>${x.loc} · ${x.date.slice(5)}</small></div>`).join("");
@@ -177,11 +183,14 @@ function rp(j){const m=j.replay;if(!m)return;
  $("rl").disabled=m.loading;$("rl").textContent=m.loading?"Carico "+m.prog+"/"+m.progTotal+"…":"Carica replay";$("rl").classList.toggle("on",m.loading);
  $("rpp").textContent=m.playing?"⏸":"▶";$("rpp").classList.toggle("on",m.playing);$("rsp").textContent=m.speed+"x";$("rsp").classList.toggle("on",m.speed>1);
  if(!drag)$("rr").value=Math.round(m.frac*1000);if(m.on){$("st").textContent="REPLAY";$("st").className="live"}}
-(async()=>{try{const l=await (await fetch("/replay/sessions")).json();if(!Array.isArray(l)||!l.length)return;SL=l;
- selM=l[0].mk;const r=l.filter(x=>x.mk===selM&&x.name==="Race")[0]||l.filter(x=>x.mk===selM)[0];selK=r.key;drawSel();$("rp").style.display="flex";
- $("gps").onclick=e=>{const d=e.target.closest(".gp2");if(!d)return;selM=+d.dataset.m;const f=SL.filter(x=>x.mk===selM);selK=(f.filter(x=>x.name==="Race")[0]||f[f.length-1]).key;drawSel()};
+(async()=>{try{const l=await (await fetch("/replay/sessions?year="+selY)).json();if(!Array.isArray(l))return;SL=l;
+ if(l.length){selM=l[0].mk;const r=l.filter(x=>x.mk===selM&&x.name==="Race")[0]||l.filter(x=>x.mk===selM)[0];selK=r.key}drawSel();$("rp").style.display="flex";drawYrs();
+ $("yrs").onclick=async e=>{const b=e.target.closest("button");if(!b)return;selY=+b.dataset.y;drawYrs();$("gps").innerHTML="<small>Carico…</small>";$("ses").innerHTML="";
+  try{const l2=await (await fetch("/replay/sessions?year="+selY)).json();SL=Array.isArray(l2)?l2:[]}catch(e2){SL=[]}
+  selM=SL[0]?SL[0].mk:null;const f=SL.filter(x=>x.mk===selM);selK=f.length?(f.filter(x=>x.name==="Race")[0]||f[f.length-1]).key:null;drawSel()};
+ $("gps").onclick=e=>{const d=e.target.closest(".gp2");if(!d)return;selM=+d.dataset.m;const f=SL.filter(x=>x.mk===selM);selK=f.length?(f.filter(x=>x.name==="Race")[0]||f[f.length-1]).key:null;drawSel()};
  $("ses").onclick=e=>{const b=e.target.closest("button");if(!b)return;selK=+b.dataset.k;drawSel()};
- $("rl").onclick=function(){act(this,()=>{this.textContent="Carico…";this.classList.add("on");fetch("/replay/load?key="+selK)})};
+ $("rl").onclick=function(){if(!selK){$("rmsg").textContent="Scegli prima una sessione";return}act(this,()=>{this.textContent="Carico…";this.classList.add("on");fetch("/replay/load?key="+selK)})};
  $("rpp").onclick=function(){act(this,()=>{const on=this.textContent==="▶";this.textContent=on?"⏸":"▶";this.classList.toggle("on",on);ctl("play="+(on?1:0))})};
  $("rsp").onclick=function(){act(this,()=>{const f=this.textContent==="1x";this.textContent=f?"2x":"1x";this.classList.toggle("on",f);ctl("speed="+(f?2:1))})};
  $("rx").onclick=function(){act(this,()=>ctl("off=1"))};
@@ -189,5 +198,5 @@ function rp(j){const m=j.replay;if(!m)return;
  $("rto").onclick=function(){if($("rt").value)act(this,()=>ctl("clock="+$("rt").value))};
  $("rr").oninput=()=>{drag=true};$("rr").onchange=async()=>{await ctl("pos="+$("rr").value/1000);drag=false;poll()};
 }catch(e){}})();
-poll();setInterval(poll,1000);setInterval(()=>strip(LAST),1000);
+(async function loop(){try{await poll()}catch(e){}setTimeout(loop,1000)})();setInterval(()=>strip(LAST),1000);
 </script></body></html>

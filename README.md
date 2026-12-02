@@ -13,7 +13,7 @@ Un solo server Node.js e una pagina HTML, senza database e senza chiavi API.
 - **Mappa del circuito** con le auto, **speed trap** e migliori tempi di settore.
 - **Meteo**: track time, aria, pista, umidità, vento, pioggia in mm/h con livello (leggera, moderata, forte) e radar.
 - **Bandiere**: gialla, safety car, virtual safety car, rossa, a scacchi.
-- **Replay** di sessioni passate: scelta di gran premio e sessione, play/pausa, 1x/2x, barra di scorrimento, salto a un giro o a un orario del circuito.
+- **Replay** di sessioni passate dal 2023: filtro per anno, scelta di gran premio e sessione, play/pausa, 1x/2x, barra di scorrimento, salto a un giro o a un orario del circuito.
 
 Senza server la pagina parte in **modalità demo** con dati simulati.
 
@@ -51,10 +51,12 @@ Il server tiene lo stato in memoria. `/state` restituisce lo stato corrente (liv
 ## Dati e limiti
 
 - Il feed live non è documentato e può cambiare senza preavviso. Sono dati non ufficiali: uso personale e di studio, controlla i termini di ogni fonte prima di qualunque uso commerciale.
+- Nel replay la bandiera rossa viene dai messaggi di direzione gara; se mancano, viene dedotta da una lunga pausa dei giri e indicata come "dedotta".
 - Nel replay alcuni dati sono **stimati**: fase della qualifica e tempo rimanente (dalle pause tra i giri), ritirati (assenza di nuovi giri mentre gli altri proseguono), pit (durata della corsia box).
 - Problemi noti dei dati OpenF1 che toccano questo progetto: durata dei pit spesso mancante nel 2026, mini-settori nulli su molti giri, stint che possono iniziare un giro prima, messaggi di direzione gara simultanei che si sovrascrivono. Le bandiere e i giri gomma del replay possono quindi avere piccoli errori.
 - La modalità sorpasso (OVT) usa il campo DRS della telemetria: da verificare sul 2026.
 - Le proiezioni punti usano la classifica attuale: nel replay di una gara passata sono dimostrative.
+- Il replay è unico per tutto il server: se due persone lo usano insieme si disturbano. Se Render va in pausa, il replay caricato va perso e si ricarica.
 - Il replay arriva a 2x per non superare il limite di richieste di OpenF1.
 
 ## Crediti
