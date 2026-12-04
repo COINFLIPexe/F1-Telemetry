@@ -6,7 +6,7 @@ process.on('unhandledRejection', e => console.error('rifiuto non gestito:', e));
 process.on('uncaughtException', e => console.error('errore non gestito:', e));
 const BASE = 'livetiming.formula1.com/signalr';
 const HUB = encodeURIComponent('[{"name":"Streaming"}]');
-let liveCk, lastMsg = Date.now(), circuitVer = 0, liveRain = null, prog = 0, carData = {}, geo = null, geoKey = '', circuit = null, circuitKey = '', state = {}, standings = {}, connected = false, cars = {}, track = [], seen = new Set();
+let liveCk, lastMsg = Date.now(), circuitVer = 0, liveRain = null, prog = 0, carData = {}, geo = null, geoKey = '', circuit = null, circuitKey = '', state = {}, standings = null, connected = false, cars = {}, track = [], seen = new Set();
 
 function merge(t, s) {
   for (const k in s) {
@@ -100,19 +100,22 @@ async function connect() {
   } catch (e) { setTimeout(connect, 10000); }
 }
 
+const stdOf = arr => { const o = { c: {}, n: {}, f: {} }; arr.forEach(r => { const d = r.Driver, p = +r.points; o.c[d.code] = p; o.n[d.permanentNumber] = p; o.f[String(d.familyName).toLowerCase()] = p; }); return o; };
+const resolveBase = (b, tla, num, name) => { if (!b) return null; const v = b.c[tla] != null ? b.c[tla] : b.f[String(name || '').toLowerCase()] != null ? b.f[String(name || '').toLowerCase()] : b.n[num]; return v == null ? null : v; };
 async function loadStandings() {
   try {
     const r = await fetch('https://api.jolpi.ca/ergast/f1/current/driverStandings.json');
     const j = await r.json();
-    const o = {};
-    j.MRData.StandingsTable.StandingsLists[0].DriverStandings.forEach(x => o[x.Driver.code] = +x.points);
-    standings = o;
+    const st = stdOf(j.MRData.StandingsTable.StandingsLists[0].DriverStandings);
+    if (Object.keys(st.c).length) { standings = st; return; }
   } catch (e) {}
+  setTimeout(loadStandings, 30000);
 }
 
+const stl = a => { const o = (a || {}).Stints || {}; let acc = 0; return Object.keys(o).sort((x, y) => x - y).map(k => { const x = o[k], run = Math.max(0, (x.TotalLaps | 0) - (x.StartLaps | 0)); const r = { c: (x.Compound || '')[0] || '', a: acc + 1, e: Math.max(acc + run, acc + 1), age: x.StartLaps | 0 }; acc += run; return r; }); };
 const last = o => { const k = Object.keys(o || {}).sort((a, b) => a - b).pop(); return k === undefined ? {} : o[k]; };
 function snapshot() {
-  const dl = state.DriverList || {}, tl = (state.TimingData || {}).Lines || {}, ap = (state.TimingAppData || {}).Lines || {}, s = state.SessionInfo || {};
+  const dl = state.DriverList || {}, tl = (state.TimingData || {}).Lines || {}, ap = (state.TimingAppData || {}).Lines || {}, s = state.SessionInfo || {}, yr = +String(s.StartDate || '').slice(0, 4);
   const rows = Object.entries(tl).map(([n, l]) => {
     const secs = [0, 1, 2].map(i => { const x = (l.Sectors || {})[i] || {}; return { v: x.Value || '', c: x.OverallFastest ? 2 : x.PersonalFastest ? 1 : 0 }; });
     const segs = [0, 1, 2].map(i => { const sg = ((l.Sectors || {})[i] || {}).Segments || {}; return Object.keys(sg).sort((a, b) => a - b).map(k => (sg[k] || {}).Status | 0); });
@@ -120,11 +123,16 @@ function snapshot() {
     return { tla: (dl[n] || {}).Tla || n, color: '#' + ((dl[n] || {}).TeamColour || '888888'), pos: +l.Position || 99,
       gap: l.GapToLeader || l.TimeDiffToFastest || '', int: (l.IntervalToPositionAhead || {}).Value || '',
       last: (l.LastLapTime || {}).Value || '', best: (l.BestLapTime || {}).Value || '', pit: !!l.InPit,
-      tyre: (st.Compound || '')[0] || '', tl: st.TotalLaps | 0, gear: (carData[n] || {}).g, spd: (carData[n] || {}).s, ovt: ((carData[n] || {}).d | 0) >= 10, ret: !!l.Retired, secs, segs, out: !!l.KnockedOut, st: +((sp.ST || {}).Value) || 0 };
+      tyre: (st.Compound || '')[0] || '', tl: st.TotalLaps | 0, gear: (carData[n] || {}).g, spd: (carData[n] || {}).s, ovt: yr > 0 && yr < 2026 && ((carData[n] || {}).d | 0) >= 10, stints: stl(ap[n]), ret: !!l.Retired, secs, segs, out: !!l.KnockedOut, st: +((sp.ST || {}).Value) || 0 };
   }).sort((a, b) => a.pos - b.pos);
+  const sl = [0, 1, 2].map(k => Math.max(0, ...rows.map(r => r.segs[k].length)));
+  rows.forEach(r => r.segs.forEach((a, k) => { if (!a.length && sl[k]) r.segs[k] = new Array(sl[k]).fill(0); }));
+  const base = {}; if (standings) for (const [n, d] of Object.entries(dl)) { if (!d || !d.Tla) continue; const v = resolveBase(standings, d.Tla, n, d.LastName); if (v != null) base[d.Tla] = v; }
+  const stt = (state.SessionStatus || {}).Status || '';
   const cl = Object.entries(cars).map(([n, c]) => ({ tla: (dl[n] || {}).Tla || n, color: '#' + ((dl[n] || {}).TeamColour || '888888'), x: c.x, y: c.y }));
   return { connected, hasData: rows.length > 0, session: s.Name || '', meeting: (s.Meeting || {}).Name || '',
-    track: (state.TrackStatus || {}).Message || '', rows, cars: cl, standings,
+    track: (state.TrackStatus || {}).Message || '', rows, cars: cl, standings: base, baseOk: Object.keys(base).length > 0, ovtLabel: 'DRS',
+    pre: /^(Race|Sprint)$/.test(s.Name || '') && !['Started', 'Aborted', 'Finished', 'Finalised', 'Ends'].includes(stt),
     part: (state.TimingData || {}).SessionPart || 0, lap: (state.LapCount || {}).CurrentLap || 0,
     total: (state.LapCount || {}).TotalLaps || 0, wx: state.WeatherData || {}, clock: { rem: (state.ExtrapolatedClock || {}).Remaining, ext: (state.ExtrapolatedClock || {}).Extrapolating, utc: (state.ExtrapolatedClock || {}).Utc }, gmt: s.GmtOffset || '', geo, trk: circuitVer, flag: liveFlag(), rain: liveRain,
     drivers: Object.values(dl).filter(d => d && d.Tla).map(d => ({ tla: d.Tla, name: d.LastName || d.FullName, team: d.TeamName, color: '#' + (d.TeamColour || '888888') })), status: (state.SessionStatus || {}).Status || '' };
@@ -186,7 +194,7 @@ async function loadReplay(key) {
     const P = by(pos, x => ({ t: ts(x.date), v: x.position }));
     const I = by(iv, x => ({ t: ts(x.date), g: x.gap_to_leader, i: x.interval }));
     const PT = by(pit, x => ({ t: ts(x.date), d: (x.lane_duration || x.stop_duration || x.pit_duration || 25) * 1000, lap: x.lap_number }));
-    const S = by(st, x => ({ t: x.lap_start || 0, c: x.compound, a: x.tyre_age_at_start || 0 }));
+    const S = by(st, x => ({ t: x.lap_start || 0, e: x.lap_end, c: x.compound, a: x.tyre_age_at_start || 0 }));
     const lapsByD = {}; laps.forEach(x => { (lapsByD[x.driver_number] = lapsByD[x.driver_number] || {})[x.lap_number] = x; });
     laps.forEach(x => { if (!x.date_start && x.lap_number === 1) { const l2 = (lapsByD[x.driver_number] || {})[2];
       x.date_start = l2 && l2.date_start ? (x.lap_duration ? iso(ts(l2.date_start) - x.lap_duration * 1000) : iso(ts(l2.date_start) - 100000)) : s.date_start; } });
@@ -199,13 +207,15 @@ async function loadReplay(key) {
       L[n].forEach(l => { maxLap = Math.max(maxLap, l.n); starts.push(l.t); if (l.dur) b = Math.min(b, l.dur);
         l.best = b < 1e9 ? b : null; pb = pb.map((v, i) => l.s[i] ? Math.min(v, l.s[i]) : v); l.pb = pb; if (l.st) sp = l.st; l.sp = sp; });
     }
+    const segLen = [0, 0, 0]; let raceStart = Infinity;
+    for (const n in L) { L[n].forEach(l => l.seg.forEach((a, k) => { if (a) segLen[k] = Math.max(segLen[k], a.length); })); const f1 = L[n].find(l => l.n === 1); if (f1) raceStart = Math.min(raceStart, f1.t); }
     starts.sort((a, b) => a - b);
     const parts = starts.length ? [starts[0]] : [];
     for (let i = 1; i < starts.length; i++) if (starts[i] - starts[i - 1] > 240000) parts.push(starts[i]);
     const RC = rc.map(x => ({ t: ts(x.date), cat: x.category, msg: String(x.message || '').toUpperCase(), flag: x.flag, scope: x.scope, sector: x.sector })).sort((a, b) => a.t - b.t);
     const gaps = []; if (/^(Race|Sprint)$/.test(s.session_name)) for (let i = 1; i < starts.length; i++) if (starts[i] - starts[i - 1] > 420000) gaps.push([starts[i - 1] + 100000, starts[i]]);
     const W = wx.map(x => Object.assign({ t: ts(x.date) }, x)).sort((a, b) => a.t - b.t);
-    R = { on: true, loading: false, err: '', playing: false, speed: 1, key, s, D, P, I, PT, S, L, W, RC, parts, maxLap, gaps, drivers: drv.map(d => ({ tla: d.name_acronym, name: d.last_name || d.full_name, team: d.team_name, color: '#' + (d.team_colour || '888888') })),
+    R = { on: true, loading: false, err: '', playing: false, speed: 1, key, s, D, P, I, PT, S, L, W, RC, parts, maxLap, gaps, segLen, raceStart, drivers: drv.map(d => ({ num: d.driver_number, tla: d.name_acronym, name: d.last_name || d.full_name, team: d.team_name, color: '#' + (d.team_colour || '888888') })),
       race: /^(Race|Sprint)$/.test(s.session_name), t0: ts(s.date_start), t1: ts(s.date_end), t: ts(s.date_start), last: Date.now(),
       buf: { a: 0, b: 0, loc: {}, car: {}, busy: false } };
     circuit = null; circuitKey = ''; geo = null; geoKey = ''; circuitVer++;
@@ -231,13 +241,16 @@ async function pull(T) {
 }
 
 async function loadBase(s, RR) {
+  for (let k = 0; k < 3 && !RR.baseRaw; k++) { if (k) await sleep(2500); if (await loadBase1(s, RR)) return; }
+}
+async function loadBase1(s, RR) {
   try {
     const f = u => fetch(u, { signal: AbortSignal.timeout(15000) }).then(r => r.json());
     const rs = (await f(`https://api.jolpi.ca/ergast/f1/${s.year}.json`)).MRData.RaceTable.Races, d0 = Date.parse(s.date_start);
-    const r = rs.find(x => Math.abs(Date.parse(x.date) - d0) < 3 * 86400000); if (!r) return;
-    if (+r.round < 2) { RR.base = {}; return; }
-    const o = {}; (await f(`https://api.jolpi.ca/ergast/f1/${s.year}/${+r.round - 1}/driverStandings.json`)).MRData.StandingsTable.StandingsLists[0].DriverStandings.forEach(x => o[x.Driver.code] = +x.points);
-    RR.base = o;
+    const r = rs.find(x => Math.abs(Date.parse(x.date) - d0) < 3 * 86400000); if (!r) return false;
+    if (+r.round < 2) { RR.baseRaw = { c: {}, n: {}, f: {} }; return true; }
+    RR.baseRaw = stdOf((await f(`https://api.jolpi.ca/ergast/f1/${s.year}/${+r.round - 1}/driverStandings.json`)).MRData.StandingsTable.StandingsLists[0].DriverStandings);
+    return true;
   } catch (e) {}
 }
 async function loadRainReplay() {
@@ -251,13 +264,14 @@ async function loadRainReplay() {
   }
 }
 function flagAt(T) {
-  let sc = '', red = false, cheq = false; const y = new Set();
+  let sc = '', scT = 0, red = false, cheq = false; const y = new Set();
   for (const e of R.RC) {
     if (e.t > T) break;
-    if (e.cat === 'SafetyCar') {
-      if (e.msg.includes('VIRTUAL SAFETY CAR DEPLOYED')) sc = 'VSC'; else if (e.msg.includes('VIRTUAL SAFETY CAR ENDING')) sc = 'VSCE';
-      else if (e.msg.includes('SAFETY CAR DEPLOYED')) sc = 'SC'; else if (e.msg.includes('IN THIS LAP')) sc = 'SCE';
-    } else if (e.cat === 'Flag') {
+    let isSc = false;
+    if (/VIRTUAL SAFETY CAR|\bVSC\b/.test(e.msg)) { isSc = true; if (/DEPLOYED/.test(e.msg)) { sc = 'VSC'; scT = e.t; } else if (/ENDING/.test(e.msg)) { sc = 'VSCE'; scT = e.t; } }
+    else if (/SAFETY CAR/.test(e.msg)) { isSc = true; if (/DEPLOYED/.test(e.msg)) { sc = 'SC'; scT = e.t; } else if (/IN THIS LAP|ENDING/.test(e.msg)) { sc = 'SCE'; scT = e.t; } }
+    if (isSc) continue;
+    if (e.cat === 'Flag' || e.flag) {
       if (e.flag === 'RED') red = true; else if (e.flag === 'CHEQUERED') cheq = true;
       else if ((e.flag === 'GREEN' || e.flag === 'CLEAR') && e.scope === 'Track') { if (!/PIT EXIT/.test(e.msg)) { red = false; sc = ''; y.clear(); } }
       else if (/YELLOW/.test(e.flag || '') && e.scope === 'Sector') y.add(e.sector);
@@ -265,6 +279,8 @@ function flagAt(T) {
     }
   }
   if (/RESUMED|RESTARTED/.test((R.RC.filter(e => e.t <= T).pop() || { msg: '' }).msg)) red = false;
+  if (sc === 'VSCE' && T - scT > 25000) sc = '';
+  if (sc === 'SCE' && T - scT > 150000) sc = '';
   const code = cheq ? 'CHEQ' : red ? 'RED' : sc || (y.size ? 'Y' : '');
   if (!code && R.race && !R.RC.some(e => e.flag === 'RED') && R.gaps.some(g => T >= g[0] && T < g[1])) return { code: 'RED', txt: 'dedotta dai giri' };
   return { code, txt: code === 'Y' ? [...y].map(x => 'S' + x).join(', ') : '' };
@@ -297,9 +313,10 @@ function replaySnap() {
     rows.push({ tla: d.tla, color: d.color, pos: P[pi].v, gap: iv ? fm(iv.g) : '', int: iv ? fm(iv.i) : '',
       last: lp ? fmtLap(lp.dur) : '', best: lp && lp.best ? fmtLap(lp.best) : '', bestN: lp ? lp.best : null,
       pit: (R.PT[n] || []).some(p => { const o = L.find(l => l.n === p.lap + 1); const e = Math.max(p.t + p.d, o && o.t > p.t && o.t - p.t < 90000 ? o.t + 4000 : 0); return p.t <= T && T < e; }), tyre: sti ? (sti.c || '')[0] || '' : '', tl: sti ? Math.max(0, sti.a + cur - sti.t) : 0,
-      gear: c ? c.g : undefined, spd: c ? c.s : undefined, ovt: !!(c && c.d >= 10),
+      gear: c ? c.g : undefined, spd: c ? c.s : undefined, ovt: !!(c && c.d >= 10) && +R.s.year < 2026,
+      stints: sg.filter(x => x.t <= Math.max(cur, 1)).map(x => ({ c: (x.c || '')[0] || '', a: Math.max(1, x.t), e: Math.max(Math.max(1, x.t), Math.min(x.e || cur, cur)), age: x.a })),
       secs: [0, 1, 2].map(k => ({ v: src[k] && src[k].s[k] ? src[k].s[k].toFixed(3) : '', c: 0, raw: src[k] ? src[k].s[k] : null, pb: src[k] ? src[k].pb[k] : 1e9 })),
-      segs: [0, 1, 2].map(k => { const a = dn[k] ? cl.seg[k] : null; return a ? a.map(x => x | 0) : new Array(((cl && cl.seg[k]) || (lp && lp.seg[k]) || []).length).fill(0); }),
+      segs: [0, 1, 2].map(k => { const a = dn[k] ? cl.seg[k] : null; return a ? a.map(x => x | 0) : new Array(((cl && cl.seg[k]) || (lp && lp.seg[k]) || []).length || R.segLen[k]).fill(0); }),
       ls: ci >= 0 ? L[ci].t : 0, st: lp ? Math.round(lp.sp) || 0 : 0 });
   }
   rows.sort((a, b2) => a.pos - b2.pos);
@@ -314,13 +331,21 @@ function replaySnap() {
     part = Math.min(3, Math.max(1, R.parts.filter(x => x <= T + 60000).length));
     rem = hms((/Sprint/.test(sn) ? [12, 10, 8] : [18, 15, 12])[part - 1] * 60000 - (T - R.parts[part - 1]));
   } else if (!R.race) rem = hms(R.t1 - T);
+  const rbase = {}; if (R.baseRaw) R.drivers.forEach(d => { const v = resolveBase(R.baseRaw, d.tla, d.num, d.name); if (v != null) rbase[d.tla] = v; });
   const w = R.W[at(R.W, T)] || {};
-  return { connected: true, hasData: rows.length > 0, session: sn, meeting: R.s.location + ' (replay)', track: '', rows, cars, standings: R.base || {}, drivers: R.drivers,
+  return { connected: true, hasData: rows.length > 0, session: sn, meeting: R.s.location + ' (replay)', track: '', rows, cars, standings: rbase, baseOk: !!R.baseRaw, ovtLabel: 'DRS', pre: !!(R.race && R.raceStart < Infinity && T < R.raceStart), drivers: R.drivers,
     part, lap: R.race ? Math.max(1, Math.min(maxLap, R.maxLap)) : 0, total: R.race ? R.maxLap : 0, status: '',
     wx: w.air_temperature == null ? {} : { AirTemp: String(w.air_temperature), TrackTemp: String(w.track_temperature), Humidity: String(w.humidity),
       WindSpeed: String(w.wind_speed), WindDirection: String(w.wind_direction), Rainfall: String(+w.rainfall ? 1 : 0) },
     clock: { rem }, gmt: R.s.gmt_offset || '', geo, now: T, trk: circuitVer, flag: flagAt(T),
     rain: R.rain && R.rain[new Date(T).getUTCHours()] != null ? { mm: R.rain[new Date(T).getUTCHours()] } : null };
+}
+function replayDebug() {
+  if (!R.on) return { on: false, err: R.err };
+  const seen = {}, ev = [];
+  R.RC.forEach(e => { const k = [e.cat, e.flag, e.scope, e.msg].join('|'); if (!seen[k] && ev.length < 80) { seen[k] = 1; ev.push({ t: new Date(e.t).toISOString().slice(11, 19), cat: e.cat, flag: e.flag, scope: e.scope, msg: e.msg }); } });
+  return { on: true, session: R.s.session_name, year: R.s.year, rcCount: R.RC.length, events: ev, baseLoaded: !!R.baseRaw, baseDrivers: R.baseRaw ? Object.keys(R.baseRaw.c).length : 0,
+    drivers: R.drivers.length, segLen: R.segLen, raceStart: R.raceStart < Infinity ? new Date(R.raceStart).toISOString() : null, redGaps: R.gaps.length, hasIntervals: Object.keys(R.I).length, hasStints: Object.keys(R.S).length, hasPit: Object.keys(R.PT).length };
 }
 const replayMeta = () => ({ on: R.on, loading: R.loading, err: R.err, playing: !!R.playing, speed: R.speed || 1, prog, progTotal: 9, frac: R.on ? (R.t - R.t0) / (R.t1 - R.t0) : 0 });
 function replayCtl(p) {
@@ -345,6 +370,8 @@ http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname === '/replay/sessions') return listSessions(u.searchParams.get('year')).then(json).catch(() => { res.writeHead(500); res.end('[]'); });
   if (u.pathname === '/replay/load') { if (!R.loading) loadReplay(u.searchParams.get('key')); return json({ ok: true }); }
+  if (u.pathname === '/replay/debug') return json(replayDebug());
+  if (u.pathname === '/debug') return json({ connected, topics: Object.keys(state), trackStatus: state.TrackStatus || null, session: (state.SessionInfo || {}).Name || null, standingsLoaded: !!standings, silentSec: Math.round((Date.now() - lastMsg) / 1000) });
   if (u.pathname === '/replay/ctl') { replayCtl(u.searchParams); return json({ ok: true }); }
   if (u.pathname === '/state') {
     let sn; try { sn = R.on ? replaySnap() : snapshot(); lastGood = sn; } catch (e) { console.error(e); sn = Object.assign({}, lastGood || { hasData: false, rows: [] }); }

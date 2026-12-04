@@ -55,6 +55,9 @@ iframe{width:100%;height:210px;border:0;border-radius:8px;display:block}
 .sgm.old{opacity:.4}.g1{display:flex;align-items:flex-end;gap:3px}.g1 b{font-size:12px}.gr{display:flex;gap:1px;align-items:flex-end;height:13px}.gr i{width:2px;background:#3a2d58}.gr i.on{background:#9b6bff}
 .flag{margin:0 14px 10px;padding:8px 12px;border-radius:8px;font-weight:800;letter-spacing:.06em;display:none}.flag.on{display:block}
 .fY,.fVSC{background:#ffd93b;color:#111}.fSC{background:#ff9f1c;color:#111}.fRED{background:#e10600}.fCHEQ{background:#fff;color:#111}
+.stn{display:grid;grid-template-columns:42px 1fr;gap:6px;align-items:center;margin-bottom:4px}.stt{position:relative;height:16px;background:#ffffff0a;border-radius:3px}
+.stt i{position:absolute;top:0;height:100%;border-radius:3px;font-style:normal;font-size:10px;font-weight:800;color:#111;display:grid;place-items:center;overflow:hidden;background:#8a7fa8;border-right:1px solid #0b0714}
+.stt i.cS{background:#ff3b3b}.stt i.cM{background:#ffd93b}.stt i.cH{background:#f2f2f2}.stt i.cI{background:#3bdc5a}.stt i.cW{background:#3b9bff}.fPRE{background:#2b4a9e}
 .note{padding:0 14px 14px;color:#9b90b8;font-size:11px;max-width:1500px;margin:auto}
 .full{grid-column:1/-1}
 </style></head><body>
@@ -75,6 +78,7 @@ iframe{width:100%;height:210px;border:0;border-radius:8px;display:block}
   <div class="card" style="margin-top:10px"><h2>Costruttori (proiezione)</h2><div id="con"></div></div>
  </div>
  <div class="card full"><div class="mini"><div><h2>Speed trap</h2><div id="spd"></div></div><div><h2>Settore 1</h2><div id="s0"></div></div><div><h2>Settore 2</h2><div id="s1"></div></div><div><h2>Settore 3</h2><div id="s2"></div></div></div></div>
+<div class="card full"><h2>Strategia gomme · giri per mescola</h2><div id="stn"></div></div>
 </div>
 <div class="note" id="msg"></div>
 <script>
@@ -93,9 +97,9 @@ function demoState(){
  LINE=true;if(!TR.length)for(let i=0;i<260;i++){const a=i/260*6.283;TR.push([Math.cos(a)*5000+Math.cos(a*3)*700,Math.sin(a)*3000+Math.sin(a*2)*500]);}
  const ty="SMHSMMHSMHMSMHSMHMSHM";
  const rows=order.map((c,i)=>{const d=info[c];const sc=[0,1,2].map(k=>({v:(27+k*6+Math.random()*1.5).toFixed(3),c:Math.random()<.1?2:Math.random()<.4?1:0}));
-  return{tla:c,color:T[d[2]][1],pos:i+1,gap:i?"+"+(i*1.4).toFixed(3):"",int:i?"+"+(1.1+i%3*.3).toFixed(3):"",last:"1:34."+(100+i*13%800),best:"1:33."+(400+i*21%500),pit:(i*7+Math.floor(t/4))%23===0,tyre:ty[i%ty.length],secs:sc,segs:[7,8,7].map(n=>Array.from({length:n},()=>[2048,2049,2049,2051][Math.random()*4|0])),ret:!qm&&i===19,tl:i*3%25+2,gear:i%7+2,spd:120+i*9,st:290+(i*7%13)+Math.random()*4|0};});
+  return{tla:c,color:T[d[2]][1],pos:i+1,gap:i?"+"+(i*1.4).toFixed(3):"",int:i?"+"+(1.1+i%3*.3).toFixed(3):"",last:"1:34."+(100+i*13%800),best:"1:33."+(400+i*21%500),pit:(i*7+Math.floor(t/4))%23===0,tyre:ty[i%ty.length],secs:sc,segs:[7,8,7].map(n=>Array.from({length:n},()=>[2048,2049,2049,2051][Math.random()*4|0])),ret:!qm&&i===19,stints:[{c:"M",a:1,e:22},{c:ty[i%ty.length],a:23,e:Math.max(23,1+Math.floor(t/8)%62)}],tl:i*3%25+2,gear:i%7+2,spd:120+i*9,st:290+(i*7%13)+Math.random()*4|0};});
  const cars=order.map((c,i)=>{const u=(t*0.02-i*0.012+1)%1,a=u*6.283;return{tla:c,color:T[info[c][2]][1],x:Math.cos(a)*5000+Math.cos(a*3)*700,y:Math.sin(a)*3000+Math.sin(a*2)*500}});
- return{hasData:true,session:qm?"Qualifying":"Race",meeting:"Demo",track:"",part:qm?1:0,gmt:"08:00:00",geo:{lat:1.2914,lon:103.8644},wx:{AirTemp:"29.4",TrackTemp:"36.2",Humidity:"78",WindSpeed:"2.1",WindDirection:"210",Rainfall:"0"},clock:{rem:"00:"+String((1080-Math.floor(t%1080))/60|0).padStart(2,"0")+":"+String((1080-Math.floor(t%1080))%60).padStart(2,"0")},lap:1+Math.floor(t/8)%62,total:62,status:"Started",flag:{code:["","","Y","","VSC","",""][Math.floor(t/10)%7],txt:""},rain:{mm:[0,0.4,3.1,9][Math.floor(t/10)%4]},rows,cars,standings:SAMPLE};
+ return{hasData:true,session:qm?"Qualifying":"Race",meeting:"Demo",track:"",part:qm?1:0,gmt:"08:00:00",geo:{lat:1.2914,lon:103.8644},wx:{AirTemp:"29.4",TrackTemp:"36.2",Humidity:"78",WindSpeed:"2.1",WindDirection:"210",Rainfall:"0"},clock:{rem:"00:"+String((1080-Math.floor(t%1080))/60|0).padStart(2,"0")+":"+String((1080-Math.floor(t%1080))%60).padStart(2,"0")},lap:1+Math.floor(t/8)%62,total:62,status:"Started",flag:{code:["","","Y","","VSC","",""][Math.floor(t/10)%7],txt:""},rain:{mm:[0,0.4,3.1,9][Math.floor(t/10)%4]},rows,cars,standings:SAMPLE,baseOk:true,ovtLabel:"DRS"};
 }
 
 function phase(j){const n=j.session||"",p=j.part||"";
@@ -103,7 +107,7 @@ function phase(j){const n=j.session||"",p=j.part||"";
  if(n==="Qualifying")return"Q"+p;if(n==="Sprint")return"SR";if(n==="Race")return"R";
  const m=n.match(/Practice (\d)/);return m?"FP"+m[1]:n}
 const HELD={},HG={};let sig="";
-function segs(r){return [0,1,2].map(k=>{const a=(r.segs&&r.segs[k])||[],key=r.tla+k,on=a.some(v=>v);if(on)HELD[key]=a;const h=on?a:(HELD[key]||a);return `<span class="sgm${on||!HELD[key]?"":" old"}">${h.map(v=>`<i class="${SC[v]||""}"></i>`).join("")}</span>`}).join("")}
+function segs(r){return [0,1,2].map(k=>{const a0=(r.segs&&r.segs[k])||[],a=a0.length?a0:new Array([7,8,7][k]).fill(0),key=r.tla+k,on=a.some(v=>v);if(on)HELD[key]=a;const h=on?a:(HELD[key]||a);return `<span class="sgm${on||!HELD[key]?"":" old"}">${h.map(v=>`<i class="${SC[v]||""}"></i>`).join("")}</span>`}).join("")}
 function gearHtml(r){const h=HG[r.tla]=Object.assign(HG[r.tla]||{},r.gear!=null?{g:r.gear}:{},r.spd!=null?{s:r.spd}:{});if(h.g==null)return"<em>–</em>";
  return `<span class="g1"><b>${h.g===0?"N":h.g}</b><span class="gr">${Array.from({length:8},(_,i)=>`<i class="${i<h.g?"on":""}" style="height:${5+i*1.2}px"></i>`).join("")}</span></span><em>${h.s!=null?h.s:""}</em>`}
 function bar(code,color,p,right,sub,ar){return `<div class="row"><span class="p">${p}</span><span class="ar ${ar>0?"up":ar<0?"dn":""}">${ar>0?"▲":ar<0?"▼":""}</span><span class="bar" style="background:${color}"></span><span class="n">${code}<small>${sub||""}</small></span>${right}</div>`}
@@ -111,7 +115,7 @@ function render(j){
  if(j.drivers&&j.drivers.length){D=j.drivers.map(d=>[d.tla,d.name,d.team]);T={};j.drivers.forEach(d=>T[d.team]=[d.team,d.color]);info=Object.fromEntries(D.map(d=>[d[0],d]))}
  const sess=j.session,pts=PTS[sess]||[],B=j.standings||{};
  const q=/Qualifying|Shootout/.test(j.session),pt=j.part||0;const cls=(r,i)=>r.ret?"ret":q&&pt>0?((pt===1&&i>=16)||(pt===2&&i>=10&&i<16)?"out":(pt===2&&i>=16)||(pt===3&&i>=10)?"ret":""):"";
- $("tower").innerHTML=j.rows.map((r,i)=>`<div class="tr ${cls(r,i)}"><span class="pos" style="background:${r.color}">${i+1}</span><span class="tla">${r.tla}</span><span class="tyc"><span class="ty ${r.tyre}">${r.tyre}</span><small>${r.tl||""}</small></span><span class="car">${gearHtml(r)}</span><span class="pit ${r.pit?"on":r.ovt?"ov":""}">${r.pit?"PIT":r.ovt?"OVT":""}</span><span class="gp"><b>${i?r.int:"Leader"}</b><em>${i?r.gap:""}</em></span><span class="gp"><b>${r.last}</b><em>${r.best}</em></span><span class="sg2">${segs(r)}</span></div>`).join("");
+ $("tower").innerHTML=j.rows.map((r,i)=>`<div class="tr ${cls(r,i)}"><span class="pos" style="background:${r.color}">${i+1}</span><span class="tla">${r.tla}</span><span class="tyc"><span class="ty ${r.tyre}">${r.tyre}</span><small>${r.tl||""}</small></span><span class="car">${gearHtml(r)}</span><span class="pit ${r.pit?"on":r.ovt?"ov":""}">${r.pit?"PIT":r.ovt?(j.ovtLabel||"DRS"):""}</span><span class="gp"><b>${i?r.int:"Leader"}</b><em>${i?r.gap:""}</em></span><span class="gp"><b>${r.last}</b><em>${r.best}</em></span><span class="sg2">${segs(r)}</span></div>`).join("");
  const gain={};D.forEach(d=>gain[d[0]]=0);j.rows.forEach((r,i)=>gain[r.tla]=pts[i]||0);
  const L=D.map(d=>({c:d[0],g:gain[d[0]],t:(B[d[0]]||0)+gain[d[0]]})).sort((a,b)=>b.t-a.t).slice(0,10);
  const bd=Object.fromEntries(D.map(d=>d[0]).sort((a,b)=>(B[b]||0)-(B[a]||0)).map((c,i)=>[c,i]));
@@ -123,6 +127,9 @@ function render(j){
  const sp=j.rows.filter(r=>r.st).sort((a,b)=>b.st-a.st).slice(0,10);
  $("spd").innerHTML=sp.map((r,i)=>mrow(i+1,r,r.st+" km/h",35+65*(r.st-sp[sp.length-1].st)/((sp[0].st-sp[sp.length-1].st)||1))).join("");
  [0,1,2].forEach(k=>{const a=j.rows.filter(r=>r.secs[k].v).sort((x,y)=>parseFloat(x.secs[k].v)-parseFloat(y.secs[k].v)).slice(0,10);const b=a.length?parseFloat(a[0].secs[k].v):1;$("s"+k).innerHTML=a.map((r,i)=>mrow(i+1,r,r.secs[k].v,Math.max(25,100-(parseFloat(r.secs[k].v)-b)/b*1200))).join("")});
+
+ const N=Math.max(j.total||0,1,...j.rows.map(r=>Math.max(0,...(r.stints||[]).map(x=>x.e))));
+ $("stn").innerHTML=j.rows.map(r=>`<div class="stn"><b style="color:${r.color}">${r.tla}</b><div class="stt">${(r.stints||[]).map(x=>`<i class="c${x.c||"X"}" title="${x.c||"?"} · ${x.e-x.a+1} giri" style="left:${(x.a-1)/N*100}%;width:${Math.max(1.5,(x.e-x.a+1)/N*100)}%">${x.e-x.a+1>=4?x.e-x.a+1:""}</i>`).join("")}</div></div>`).join("");
  drawMap(j.cars||[]);
 }
 function drawMap(cars){
@@ -141,15 +148,17 @@ function rainTxt(j,w){const mm=j.rain&&j.rain.mm!=null?+j.rain.mm:null,wet=w.Rai
  if(mm==null)return wet?"In corso":"Asciutto";
  const l=mm<0.1?(wet?"Leggera":"Asciutto"):mm<2.5?"Leggera":mm<7.6?"Moderata":"Forte";return mm.toFixed(1)+" mm/h · "+l}
 const FT={Y:"BANDIERA GIALLA",SC:"SAFETY CAR",SCE:"SAFETY CAR IN RIENTRO",VSC:"VIRTUAL SAFETY CAR",VSCE:"VSC IN CHIUSURA",RED:"BANDIERA ROSSA · SESSIONE SOSPESA",CHEQ:"BANDIERA A SCACCHI"};
-function fl(j){const f=j.flag||{},c=f.code||"",e=$("flag");e.className="flag"+(c?" on f"+(c==="SCE"?"SC":c==="VSCE"?"VSC":c):"");e.textContent=c?(FT[c]||c)+(f.txt?" · "+f.txt:""):""}
+function fl(j){const f=j.flag||{},c=f.code||"",e=$("flag");if(!c&&j.pre){e.className="flag on fPRE";e.textContent="PRE-GARA · GIRO DI FORMAZIONE";return}e.className="flag"+(c?" on f"+(c==="SCE"?"SC":c==="VSCE"?"VSC":c):"");e.textContent=c?(FT[c]||c)+(f.txt?" · "+f.txt:""):""}
+const TSX={"":["Libera","#37e07a"],Y:["Gialla","#ffd93b"],SC:["Safety car","#ff9f1c"],SCE:["SC in rientro","#ff9f1c"],VSC:["VSC","#ffd93b"],VSCE:["VSC in chiusura","#ffd93b"],RED:["Rossa","#ff4a4a"],CHEQ:["Finita","#fff"]};
 function strip(j){if(!j||!j.hasData){$("strip").innerHTML="";return}
  const w=j.wx||{},c=j.clock||{},q=!["Race","Sprint"].includes(j.session),ch=[];
+ const fc=(j.flag||{}).code||"",ts=TSX[fc]||[fc,"#fff"];ch.push(["Stato pista",ts[0],ts[1]]);
  const m=/^(-?)(\d+):(\d+)/.exec(j.gmt||"");if(m)ch.push(["Track time",new Date((j.now||Date.now())+(m[1]?-1:1)*(m[2]*60+ +m[3])*60000).toISOString().slice(11,19)]);
  if(q&&c.rem){const p=c.rem.split(":").map(Number);let ms=((p[0]*60+p[1])*60+p[2])*1000;if(c.ext&&c.utc)ms-=Date.now()-Date.parse(c.utc);ch.push(["Tempo rimanente",hms(ms)])}
  if(w.AirTemp!=null)ch.push(["Aria",w.AirTemp+"°C"],["Pista",w.TrackTemp+"°C"],["Umidità",w.Humidity+"%"],["Vento",`<span class="wd" style="transform:rotate(${(+w.WindDirection||0)+180}deg)">↑</span> ${w.WindSpeed} m/s`],["Pioggia",rainTxt(j,w)]);
- $("strip").innerHTML=ch.map(x=>`<span class="chip"><em>${x[0]}</em><b>${x[1]}</b></span>`).join("");
+ $("strip").innerHTML=ch.map(x=>`<span class="chip"><em>${x[0]}</em><b${x[2]?` style="color:${x[2]}"`:""}>${x[1]}</b></span>`).join("");
  if(j.geo){const k=j.geo.lat+","+j.geo.lon;if(k!==radKey){radKey=k;$("rad").src=`https://embed.windy.com/embed.html?type=map&location=coordinates&zoom=8&overlay=radar&product=radar&level=surface&lat=${j.geo.lat}&lon=${j.geo.lon}&detailLat=${j.geo.lat}&detailLon=${j.geo.lon}&marker=true&metricTemp=%C2%B0C&metricWind=m%2Fs`}}}
-function clearUI(){["tower","drv","con","spd","s0","s1","s2"].forEach(i=>$(i).innerHTML="");drawMap([])}
+function clearUI(){["tower","drv","con","spd","s0","s1","s2","stn"].forEach(i=>$(i).innerHTML="");drawMap([])}
 let tk=0,trkV;
 let pb=false,everLive=false;
 async function poll(){if(pb)return;pb=true;try{await poll0()}finally{pb=false}}
@@ -164,8 +173,9 @@ async function poll0(){
  $("pg").className="pg"+(race&&j.total?" on":"");
  if(race&&j.total){$("lap").textContent="Giro "+j.lap+"/"+j.total;$("pgi").style.width=Math.min(100,j.lap/j.total*100)+"%"}
  const stt={Aborted:" · SOSPESA",Finished:" · TERMINATA",Finalised:" · TERMINATA",Ends:" · TERMINATA"}[j.status]||"";
- $("info").textContent=j.hasData?(j.meeting+" · "+j.session+(j.track?" · "+j.track:"")+stt):"";
+ $("info").textContent=j.hasData?(j.meeting+" · "+j.session+(j.track?" · "+j.track:"")+stt+(j.pre?" · PRE-GARA":"")):"";
  $("msg").textContent=demo?"Modalità demo con dati simulati: collegando il server vedrai i dati reali.":(j.hasData?(["Race","Sprint"].includes(j.session)?"":"I punti si proiettano solo in Gara e Sprint."):"In attesa di una sessione F1 live (il feed è attivo solo durante le sessioni).");
+ if(!demo&&j.hasData&&j.baseOk===false)$("msg").textContent+=" Punti di base non disponibili: i totali mostrano solo i punti della gara.";
  if(j.meeting+j.session!==sig){sig=j.meeting+j.session;for(const k in HELD)delete HELD[k];for(const k in HG)delete HG[k]}
  if(j.hasData)render(j);else clearUI();LAST=j;strip(j);fl(j);rp(j);
 }

@@ -10,6 +10,8 @@ Un solo server Node.js e una pagina HTML, senza database e senza chiavi API.
 - **Torre tempi** su due colonne: posizione col colore del team, gomma e giri di utilizzo, marcia con velocità, PIT / OVT, distacco dal pilota davanti e dal leader, ultimo giro e miglior giro, mini-settori colorati.
 - **Qualifica**: fase (SQ1-SQ3 / Q1-Q3), tempo rimanente, righe rosse per chi è a rischio eliminazione e grigie per chi è già fuori. **Gara**: giro corrente con barra di avanzamento, ritirati in grigio.
 - **Classifiche piloti (top 10) e costruttori** con punti guadagnati in gara e frecce ▲▼ per i cambi di posizione.
+- **Strategia gomme**: per ogni pilota le mescole usate e i giri di ciascuna.
+- **Stato pista** sempre visibile (libera, gialla, safety car, VSC, rossa) e banner di pre-gara durante il giro di formazione.
 - **Mappa del circuito** con le auto, **speed trap** e migliori tempi di settore.
 - **Meteo**: track time, aria, pista, umidità, vento, pioggia in mm/h con livello (leggera, moderata, forte) e radar.
 - **Bandiere**: gialla, safety car, virtual safety car, rossa, a scacchi.
@@ -54,7 +56,8 @@ Il server tiene lo stato in memoria. `/state` restituisce lo stato corrente (liv
 - Nel replay la bandiera rossa viene dai messaggi di direzione gara; se mancano, viene dedotta da una lunga pausa dei giri e indicata come "dedotta".
 - Nel replay alcuni dati sono **stimati**: fase della qualifica e tempo rimanente (dalle pause tra i giri), ritirati (assenza di nuovi giri mentre gli altri proseguono), pit (durata della corsia box).
 - Problemi noti dei dati OpenF1 che toccano questo progetto: durata dei pit spesso mancante nel 2026, mini-settori nulli su molti giri, stint che possono iniziare un giro prima, messaggi di direzione gara simultanei che si sovrascrivono. Le bandiere e i giri gomma del replay possono quindi avere piccoli errori.
-- La modalità sorpasso (OVT) usa il campo DRS della telemetria: da verificare sul 2026.
+- Il DRS (campo della telemetria) si vede come "DRS" nelle sessioni fino al 2025. Dal 2026 la modalità sorpasso non è disponibile dalle API e non viene mostrata.
+- I punti di base vengono da Jolpica-F1: se a gara finita Jolpica ha già aggiunto la gara, in live le proiezioni contano due volte quei punti.
 - Le proiezioni punti usano la classifica attuale: nel replay di una gara passata sono dimostrative.
 - Il replay è unico per tutto il server: se due persone lo usano insieme si disturbano. Se Render va in pausa, il replay caricato va perso e si ricarica.
 - Il replay arriva a 2x per non superare il limite di richieste di OpenF1.
@@ -66,3 +69,8 @@ FastF1, OpenF1, Jolpica-F1, MultiViewer, Open-Meteo e Windy per i dati e gli str
 ## Licenza
 
 MIT, vedi `LICENSE`.
+
+## Controlli di diagnostica
+
+- `/state` stato completo, `/track` tracciato, `/debug` stato del feed live.
+- `/replay/debug` con un replay caricato: messaggi di direzione gara visti (bandiere, VSC), classifica di base, lunghezza dei settori.
